@@ -110,9 +110,15 @@ function safeSyncStatus(result, configured) {
   return "unavailable";
 }
 
+function normalizeSecret(value) {
+  const normalized = String(value || "").trim();
+  const quoted = normalized.match(/^(["'])([\s\S]*)\1$/);
+  return (quoted?.[2] || normalized).trim();
+}
+
 export default async () => {
-  const scopusApiKey = Netlify.env.get("ELSEVIER_API_KEY");
-  const scholarApiKey = Netlify.env.get("SERPAPI_KEY");
+  const scopusApiKey = normalizeSecret(Netlify.env.get("ELSEVIER_API_KEY"));
+  const scholarApiKey = normalizeSecret(Netlify.env.get("SERPAPI_KEY"));
   const [scopusResult, scholarResult] = await Promise.allSettled([
     getScopusMetric(scopusApiKey),
     getScholarMetric(scholarApiKey),
