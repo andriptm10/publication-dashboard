@@ -37,4 +37,14 @@ Configure these Netlify environment variables for live updates:
 
 Publications, year filters, and the year chart are ordered from the newest year to the oldest year.
 
+## macOS application
+
+The native macOS wrapper loads the production dashboard in a dedicated WebKit window and keeps its browser storage inside the app. Build it on Apple Silicon with:
+
+```bash
+./macos/build-app.sh
+```
+
+The app bundle and distributable ZIP are created in `dist/`.
+
 If either key is unavailable or its provider cannot be reached, the dashboard displays the latest verified snapshot instead of leaving the metric empty.
