@@ -540,8 +540,9 @@ async function loadResearchMetrics(){
     const data=await response.json();
     if(Number.isFinite(Number(data.scopus?.hIndex)))document.getElementById("scopusHIndex").textContent=data.scopus.hIndex;
     if(Number.isFinite(Number(data.scholar?.hIndex)))document.getElementById("scholarHIndex").textContent=data.scholar.hIndex;
-    document.getElementById("scopusMetricStatus").textContent=data.scopus?.live?"Updated automatically":"Verified snapshot";
-    document.getElementById("scholarMetricStatus").textContent=data.scholar?.live?"Updated automatically":"Verified snapshot";
+    const sourceLabel={elsevier:"Elsevier API",serpapi:"Google Scholar API","google-scholar":"Google Scholar profile"};
+    document.getElementById("scopusMetricStatus").textContent=data.scopus?.live?`Auto-updated · ${sourceLabel[data.scopus.source]||"live source"}`:"Verified snapshot · add Elsevier API key for live updates";
+    document.getElementById("scholarMetricStatus").textContent=data.scholar?.live?`Auto-updated · ${sourceLabel[data.scholar.source]||"live source"}`:"Verified snapshot";
     const date=data.updatedAt?new Date(data.updatedAt):null;
     updated.textContent=date&&!Number.isNaN(date.valueOf())?`Updated ${date.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"})}`:"Metrics available";
   }catch(err){
@@ -717,7 +718,7 @@ function closeDetailPanel(){
 }
 
 const filterConfig = {
-  filterYear:{all:"All years",values:()=>[...new Set(pubs.map(d=>d.y))].sort((a,b)=>a-b)},
+  filterYear:{all:"All years",values:()=>[...new Set(pubs.map(d=>d.y))].sort((a,b)=>Number(b)-Number(a))},
   filterStatus:{all:"All status",values:()=>["Published","Accepted","Revision","Under Review","Submitted","Draft"]},
   filterType:{all:"All types",values:()=>["Journal","Conference","Book Chapter"]},
   filterIndex:{all:"All index",values:()=>["Scopus","Non-Scopus"]},
@@ -929,7 +930,7 @@ function resetFilters(){
 }
 
 function renderTable(){
-  filtered.sort((a,b)=>Number(b.y)-Number(a.y));
+  filtered.sort(sortPublicationsNewestFirst);
   const total=filtered.length, pages=Math.max(1,Math.ceil(total/perPage));
   const start=(page-1)*perPage, slice=filtered.slice(start,start+perPage);
   document.getElementById("countInfo").textContent=total+" publication"+(total!==1?"s":"");
@@ -957,12 +958,16 @@ function renderTable(){
 
 function changePage(dir){page+=dir;renderTable();}
 
+function sortPublicationsNewestFirst(a,b){
+  return Number(b.y)-Number(a.y) || Number(b.id||0)-Number(a.id||0);
+}
+
 function updateMetrics(data){
   const total=data.length, scopus=data.filter(d=>d.i==="Scopus").length;
   const q1=data.filter(d=>d.q==="Q1").length;
   const inProgress=data.filter(d=>["Revision","Under Review","Submitted","Draft","Accepted"].includes(d.s)).length;
   const phd=data.filter(d=>d.p==="PhD").length;
-  const years=[...new Set(data.map(d=>d.y))].sort();
+  const years=[...new Set(data.map(d=>d.y))].sort((a,b)=>Number(b)-Number(a));
 
   const summaryTotal = document.getElementById('summaryTotal');
   const summaryScopus = document.getElementById('summaryScopus');
@@ -988,7 +993,7 @@ const qColors=["#534AB7","#185FA5","#3B6D11","#854F0B","#5F5E5A","#993556","#D85
 const typeColors=["#185FA5","#3B6D11","#854F0B"];
 
 function buildCharts(){
-  const years=[...new Set(pubs.map(d=>d.y))].sort();
+  const years=[...new Set(pubs.map(d=>d.y))].sort((a,b)=>Number(b)-Number(a));
   charts.year = new Chart(document.getElementById("yearChart"),{
     type:"bar",
     data:{labels:years,datasets:[{label:"Publications",data:years.map(y=>pubs.filter(d=>d.y===y).length),backgroundColor:"#85B7EB",borderRadius:4}]},
@@ -1023,7 +1028,7 @@ function buildCharts(){
 }
 
 function updateCharts(data){
-  const years=[...new Set(data.map(d=>d.y))].sort();
+  const years=[...new Set(data.map(d=>d.y))].sort((a,b)=>Number(b)-Number(a));
   charts.year.data.labels=years;
   charts.year.data.datasets[0].data=years.map(y=>data.filter(d=>d.y===y).length);
   charts.year.data.datasets[0].backgroundColor=years.map(y=>data.filter(d=>d.y===y).length>0?"#185FA5":"#D3D1C7");
@@ -1062,6 +1067,7 @@ async function initDashboard(){
   updateMetrics(pubs);
   updateEditorState();
   loadResearchMetrics();
+  window.setInterval(loadResearchMetrics,30*60*1000);
 }
 
 initDashboard();

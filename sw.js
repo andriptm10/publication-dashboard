@@ -1,4 +1,4 @@
-const CACHE_NAME = "publication-dashboard-mobile-v6";
+const CACHE_NAME = "publication-dashboard-mobile-v7";
 const APP_SHELL = [
   "/",
   "/index.html",
