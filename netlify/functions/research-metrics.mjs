@@ -5,7 +5,7 @@ const REQUEST_TIMEOUT_MS = 10000;
 const FALLBACK = {
   scopus: {
     id: SCOPUS_ID,
-    hIndex: 11,
+    hIndex: 12,
     live: false,
     source: "verified-snapshot",
     profileUrl: `https://www.scopus.com/authid/detail.uri?authorId=${SCOPUS_ID}`,
