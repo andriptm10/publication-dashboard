@@ -542,9 +542,10 @@ async function loadResearchMetrics(){
     if(Number.isFinite(Number(data.scholar?.hIndex)))document.getElementById("scholarHIndex").textContent=data.scholar.hIndex;
     const sourceLabel={elsevier:"Elsevier API",serpapi:"Google Scholar API","google-scholar":"Google Scholar profile"};
     document.getElementById("scopusMetricStatus").textContent=data.scopus?.live?`Auto-updated · ${sourceLabel[data.scopus.source]||"live source"}`:"Verified snapshot · add Elsevier API key for live updates";
-    document.getElementById("scholarMetricStatus").textContent=data.scholar?.live?`Auto-updated · ${sourceLabel[data.scholar.source]||"live source"}`:"Verified snapshot";
+    document.getElementById("scholarMetricStatus").textContent=data.scholar?.live?`Auto-updated · ${sourceLabel[data.scholar.source]||"live source"}`:"Verified snapshot · add SerpAPI key for reliable live updates";
     const date=data.updatedAt?new Date(data.updatedAt):null;
-    updated.textContent=date&&!Number.isNaN(date.valueOf())?`Updated ${date.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"})}`:"Metrics available";
+    const hasLiveMetric=Boolean(data.scopus?.live||data.scholar?.live);
+    updated.textContent=hasLiveMetric&&date&&!Number.isNaN(date.valueOf())?`Auto-refreshed ${date.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"})}`:"Verified snapshots";
   }catch(err){
     console.warn("Research metrics could not be refreshed.",err);
     updated.textContent="Latest verified values";
