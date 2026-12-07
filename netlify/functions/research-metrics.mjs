@@ -30,7 +30,7 @@ async function fetchWithTimeout(url, options = {}) {
 }
 
 async function getScopusMetric(apiKey) {
-  if (!apiKey) return FALLBACK.scopus;
+  if (!apiKey) throw new Error("Scopus API key is not configured");
   const response = await fetchWithTimeout(
     `https://api.elsevier.com/content/author/author_id/${SCOPUS_ID}?view=METRICS`,
     {
@@ -100,10 +100,22 @@ async function getScholarMetric(apiKey) {
   return getScholarFromPublicProfile();
 }
 
+function safeSyncStatus(result, configured) {
+  if (result.status === "fulfilled" && result.value.live) return "live";
+  const message = result.status === "rejected" ? String(result.reason?.message || result.reason) : "";
+  if (!configured || /not configured/i.test(message)) return "missing-key";
+  if (/401|invalid/i.test(message)) return "invalid-key";
+  if (/403|forbidden|entitlement/i.test(message)) return "access-denied";
+  if (/429|quota/i.test(message)) return "quota-limited";
+  return "unavailable";
+}
+
 export default async () => {
+  const scopusApiKey = Netlify.env.get("ELSEVIER_API_KEY");
+  const scholarApiKey = Netlify.env.get("SERPAPI_KEY");
   const [scopusResult, scholarResult] = await Promise.allSettled([
-    getScopusMetric(Netlify.env.get("ELSEVIER_API_KEY")),
-    getScholarMetric(Netlify.env.get("SERPAPI_KEY")),
+    getScopusMetric(scopusApiKey),
+    getScholarMetric(scholarApiKey),
   ]);
 
   const scopus = scopusResult.status === "fulfilled" ? scopusResult.value : FALLBACK.scopus;
@@ -115,6 +127,10 @@ export default async () => {
       scholar,
       updatedAt: new Date().toISOString(),
       live: scopus.live || scholar.live,
+      sync: {
+        scopus: safeSyncStatus(scopusResult, Boolean(scopusApiKey)),
+        scholar: safeSyncStatus(scholarResult, Boolean(scholarApiKey)),
+      },
     }),
     {
       headers: {

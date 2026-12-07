@@ -541,7 +541,8 @@ async function loadResearchMetrics(){
     if(Number.isFinite(Number(data.scopus?.hIndex)))document.getElementById("scopusHIndex").textContent=data.scopus.hIndex;
     if(Number.isFinite(Number(data.scholar?.hIndex)))document.getElementById("scholarHIndex").textContent=data.scholar.hIndex;
     const sourceLabel={elsevier:"Elsevier API",serpapi:"Google Scholar API","google-scholar":"Google Scholar profile"};
-    document.getElementById("scopusMetricStatus").textContent=data.scopus?.live?`Auto-updated · ${sourceLabel[data.scopus.source]||"live source"}`:"Verified snapshot · add Elsevier API key for live updates";
+    const scopusFallbackStatus={"missing-key":"Elsevier API key is missing","invalid-key":"Elsevier API key was rejected","access-denied":"Elsevier API access was denied","quota-limited":"Elsevier API quota reached",unavailable:"Scopus sync temporarily unavailable"};
+    document.getElementById("scopusMetricStatus").textContent=data.scopus?.live?`Auto-updated · ${sourceLabel[data.scopus.source]||"live source"}`:`Verified snapshot · ${scopusFallbackStatus[data.sync?.scopus]||"live sync unavailable"}`;
     document.getElementById("scholarMetricStatus").textContent=data.scholar?.live?`Auto-updated · ${sourceLabel[data.scholar.source]||"live source"}`:"Verified snapshot · add SerpAPI key for reliable live updates";
     const date=data.updatedAt?new Date(data.updatedAt):null;
     const hasLiveMetric=Boolean(data.scopus?.live||data.scholar?.live);
