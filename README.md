@@ -29,11 +29,10 @@ Netlify settings: production branch `main`, no build command, publish directory 
 
 ## Research metrics
 
-The dashboard displays Scopus Author ID `57222618904` and Google Scholar ID `825itBQAAAAJ`. The Netlify function at `/api/research-metrics` refreshes the Google Scholar h-index from the public profile (or SerpAPI when configured) and the Scopus h-index from Elsevier's official API. Results are cached for six hours and refreshed periodically while the dashboard is open.
+The dashboard displays Scopus Author ID `57222618904` and Google Scholar ID `825itBQAAAAJ`. After editor login, the Scopus h-index can be entered manually and is stored in the browser. The Netlify function at `/api/research-metrics` refreshes the Google Scholar h-index from the public profile (or SerpAPI when configured). Results are cached for six hours and refreshed periodically while the dashboard is open.
 
 Configure these Netlify environment variables for live updates:
 
-- `ELSEVIER_API_KEY` for the official Scopus Author Retrieval API.
 - `SERPAPI_KEY` for the Google Scholar Author API.
 
 Publications, year filters, and the year chart are ordered from the newest year to the oldest year.

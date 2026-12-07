@@ -191,35 +191,6 @@ body.presentation-mode .btn-present{background:linear-gradient(135deg,var(--colo
   </div>
 </div>
 
-<div class="executive-summary">
-  <div class="summary-head">
-    <div class="summary-title">Executive summary</div>
-    <div class="summary-tag">Current selection</div>
-  </div>
-  <div class="summary-grid">
-    <div class="summary-kpi">
-      <div class="kpi-label">Portfolio size</div>
-      <div class="kpi-value" id="summaryTotal">0</div>
-      <div class="kpi-meta">total publications</div>
-    </div>
-    <div class="summary-kpi">
-      <div class="kpi-label">Scopus indexed</div>
-      <div class="kpi-value" id="summaryScopus">0</div>
-      <div class="kpi-meta">indexed works</div>
-    </div>
-    <div class="summary-kpi">
-      <div class="kpi-label">Q1 output</div>
-      <div class="kpi-value" id="summaryQ1">0</div>
-      <div class="kpi-meta">high-impact papers</div>
-    </div>
-    <div class="summary-kpi">
-      <div class="kpi-label">In progress</div>
-      <div class="kpi-value" id="summaryProgress">0</div>
-      <div class="kpi-meta">active pipeline</div>
-    </div>
-  </div>
-</div>
-
 <section class="research-impact" aria-labelledby="researchImpactTitle">
   <div class="impact-heading">
     <div>
@@ -229,12 +200,13 @@ body.presentation-mode .btn-present{background:linear-gradient(135deg,var(--colo
     <span class="impact-updated" id="metricsUpdated">Loading latest metrics…</span>
   </div>
   <div class="impact-grid">
-    <a class="impact-card scopus-card" href="https://www.scopus.com/authid/detail.uri?authorId=57222618904" target="_blank" rel="noopener">
-      <div class="impact-card-top"><span class="impact-source">Scopus</span><span class="impact-arrow" aria-hidden="true">↗</span></div>
+    <div class="impact-card scopus-card">
+      <div class="impact-card-top"><span class="impact-source">Scopus</span><a class="impact-arrow" href="https://www.scopus.com/authid/detail.uri?authorId=57222618904" target="_blank" rel="noopener" aria-label="Open Scopus profile">↗</a></div>
       <div class="impact-number"><span id="scopusHIndex">12</span><small>h-index</small></div>
       <div class="impact-id">Author ID · <strong>57222618904</strong></div>
-      <div class="impact-status" id="scopusMetricStatus">Latest verified value</div>
-    </a>
+      <div class="impact-status" id="scopusMetricStatus">Manual value</div>
+      <button type="button" class="impact-edit-btn" id="scopusEditBtn" onclick="editScopusHIndex()" hidden><i class="ti ti-edit"></i> Edit h-index</button>
+    </div>
     <a class="impact-card scholar-card" href="https://scholar.google.com/citations?user=825itBQAAAAJ&amp;hl=en" target="_blank" rel="noopener">
       <div class="impact-card-top"><span class="impact-source">Google Scholar</span><span class="impact-arrow" aria-hidden="true">↗</span></div>
       <div class="impact-number"><span id="scholarHIndex">14</span><small>h-index</small></div>
@@ -481,6 +453,8 @@ const EDITOR_USERNAME = "andrisjku";
 const EDITOR_PASSWORD_HASH = "2fe37ad19d349defcb3a6579f60316e44a55281f1b8d063950e05795b4507c36";
 const EDITOR_DATA_KEY = "publication-dashboard-editor-data-v1";
 const EDITOR_SESSION_KEY = "publication-dashboard-editor-session";
+const SCOPUS_HINDEX_KEY = "publication-dashboard-scopus-hindex-v1";
+const DEFAULT_SCOPUS_HINDEX = 12;
 const fallbackPubs = pubs.map(d=>({...d}));
 
 async function sha256(value){
@@ -525,7 +499,40 @@ function updateEditorState(){
   loginBtn.innerHTML=isAdmin?'<i class="ti ti-logout"></i> Logout':'<i class="ti ti-login"></i> Login';
   document.getElementById("addBtn").hidden=!isAdmin;
   document.getElementById("actionHeader").hidden=!isAdmin;
+  document.getElementById("scopusEditBtn").hidden=!isAdmin;
+  renderManualScopusHIndex();
   renderTable();
+}
+
+function getManualScopusHIndex(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(SCOPUS_HINDEX_KEY)||"null");
+    if(Number.isInteger(Number(saved?.value))&&Number(saved.value)>=0)return saved;
+  }catch(err){console.warn("Stored Scopus h-index could not be read.",err);}
+  return {value:DEFAULT_SCOPUS_HINDEX,updatedAt:null};
+}
+
+function renderManualScopusHIndex(){
+  const saved=getManualScopusHIndex();
+  document.getElementById("scopusHIndex").textContent=saved.value;
+  const updated=saved.updatedAt?new Date(saved.updatedAt):null;
+  document.getElementById("scopusMetricStatus").textContent=updated&&!Number.isNaN(updated.valueOf())
+    ?`Manual value · edited ${updated.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"})}`
+    :"Manual value · login to edit";
+}
+
+function editScopusHIndex(){
+  if(!isAdmin)return toggleLogin();
+  const current=getManualScopusHIndex().value;
+  const input=window.prompt("Enter the current Scopus h-index",String(current));
+  if(input===null)return;
+  const value=Number(input.trim());
+  if(!Number.isInteger(value)||value<0||value>999){
+    alert("Please enter a whole number between 0 and 999.");
+    return;
+  }
+  localStorage.setItem(SCOPUS_HINDEX_KEY,JSON.stringify({value,updatedAt:new Date().toISOString()}));
+  renderManualScopusHIndex();
 }
 
 function persistEditorData(){
@@ -538,14 +545,11 @@ async function loadResearchMetrics(){
     const response=await fetch("/api/research-metrics",{headers:{Accept:"application/json"}});
     if(!response.ok)throw new Error(`Metrics request failed: ${response.status}`);
     const data=await response.json();
-    if(Number.isFinite(Number(data.scopus?.hIndex)))document.getElementById("scopusHIndex").textContent=data.scopus.hIndex;
     if(Number.isFinite(Number(data.scholar?.hIndex)))document.getElementById("scholarHIndex").textContent=data.scholar.hIndex;
     const sourceLabel={elsevier:"Elsevier API",serpapi:"Google Scholar API","google-scholar":"Google Scholar profile"};
-    const scopusFallbackStatus={"missing-key":"Elsevier API key is missing","invalid-key":"Elsevier API key was rejected","access-denied":"Elsevier API access was denied","quota-limited":"Elsevier API quota reached",unavailable:"Scopus sync temporarily unavailable"};
-    document.getElementById("scopusMetricStatus").textContent=data.scopus?.live?`Auto-updated · ${sourceLabel[data.scopus.source]||"live source"}`:`Verified snapshot · ${scopusFallbackStatus[data.sync?.scopus]||"live sync unavailable"}`;
     document.getElementById("scholarMetricStatus").textContent=data.scholar?.live?`Auto-updated · ${sourceLabel[data.scholar.source]||"live source"}`:"Verified snapshot · add SerpAPI key for reliable live updates";
     const date=data.updatedAt?new Date(data.updatedAt):null;
-    const hasLiveMetric=Boolean(data.scopus?.live||data.scholar?.live);
+    const hasLiveMetric=Boolean(data.scholar?.live);
     updated.textContent=hasLiveMetric&&date&&!Number.isNaN(date.valueOf())?`Auto-refreshed ${date.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"})}`:"Verified snapshots";
   }catch(err){
     console.warn("Research metrics could not be refreshed.",err);
@@ -965,21 +969,9 @@ function sortPublicationsNewestFirst(a,b){
 }
 
 function updateMetrics(data){
-  const total=data.length, scopus=data.filter(d=>d.i==="Scopus").length;
-  const q1=data.filter(d=>d.q==="Q1").length;
-  const inProgress=data.filter(d=>["Revision","Under Review","Submitted","Draft","Accepted"].includes(d.s)).length;
+  const total=data.length;
   const phd=data.filter(d=>d.p==="PhD").length;
   const years=[...new Set(data.map(d=>d.y))].sort((a,b)=>Number(b)-Number(a));
-
-  const summaryTotal = document.getElementById('summaryTotal');
-  const summaryScopus = document.getElementById('summaryScopus');
-  const summaryQ1 = document.getElementById('summaryQ1');
-  const summaryProgress = document.getElementById('summaryProgress');
-
-  if (summaryTotal) summaryTotal.textContent = total;
-  if (summaryScopus) summaryScopus.textContent = `${scopus}`;
-  if (summaryQ1) summaryQ1.textContent = `${q1}`;
-  if (summaryProgress) summaryProgress.textContent = `${inProgress}`;
 
   const published=data.filter(d=>d.s==="Published").length;
   const firstAuthor=data.filter(d=>d.a==="First Author").length;

@@ -117,14 +117,12 @@ function normalizeSecret(value) {
 }
 
 export default async () => {
-  const scopusApiKey = normalizeSecret(Netlify.env.get("ELSEVIER_API_KEY"));
   const scholarApiKey = normalizeSecret(Netlify.env.get("SERPAPI_KEY"));
-  const [scopusResult, scholarResult] = await Promise.allSettled([
-    getScopusMetric(scopusApiKey),
-    getScholarMetric(scholarApiKey),
-  ]);
+  const scholarResult = await Promise.resolve(getScholarMetric(scholarApiKey))
+    .then((value) => ({ status: "fulfilled", value }))
+    .catch((reason) => ({ status: "rejected", reason }));
 
-  const scopus = scopusResult.status === "fulfilled" ? scopusResult.value : FALLBACK.scopus;
+  const scopus = { ...FALLBACK.scopus, source: "manual" };
   const scholar = scholarResult.status === "fulfilled" ? scholarResult.value : FALLBACK.scholar;
 
   return new Response(
@@ -132,9 +130,9 @@ export default async () => {
       scopus,
       scholar,
       updatedAt: new Date().toISOString(),
-      live: scopus.live || scholar.live,
+      live: scholar.live,
       sync: {
-        scopus: safeSyncStatus(scopusResult, Boolean(scopusApiKey)),
+        scopus: "manual",
         scholar: safeSyncStatus(scholarResult, Boolean(scholarApiKey)),
       },
     }),
