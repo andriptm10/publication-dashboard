@@ -7,6 +7,11 @@
   to = "/.netlify/functions/research-metrics"
   status = 200
 
+[[redirects]]
+  from = "/api/collaboration"
+  to = "/.netlify/functions/collaboration"
+  status = 200
+
 [[headers]]
   for = "/*"
   [headers.values]

@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="STEAM-Voc Edu">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/icon-180.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <title>STEAM-Voc Edu Publications</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -243,6 +244,21 @@ body.presentation-mode .btn-present{background:linear-gradient(135deg,var(--colo
   </div>
 </div>
 
+<section class="collaboration-section" aria-labelledby="collaborationTitle">
+  <div class="collaboration-heading">
+    <div>
+      <div class="section-eyebrow">International network</div>
+      <h2 id="collaborationTitle">Author collaboration map</h2>
+    </div>
+    <span class="collaboration-status" id="collaborationStatus">Preparing collaboration data…</span>
+  </div>
+  <div id="collaborationMap" role="img" aria-label="World map showing countries represented by publication co-authors"></div>
+  <div class="collaboration-footer">
+    <div class="map-legend"><span><i class="home-country-dot"></i> Home country</span><span><i class="collaborator-dot"></i> Collaborator country</span></div>
+    <div id="collaborationCountries" class="collaboration-countries"></div>
+  </div>
+</section>
+
 <div class="table-section">
   <div class="table-header">
     <h3>Publications</h3>
@@ -322,6 +338,7 @@ body.presentation-mode .btn-present{background:linear-gradient(135deg,var(--colo
       <div class="form-group"><label for="fJournal">Journal / venue</label><input id="fJournal" required></div>
       <div class="form-group"><label for="fPublisher">Publisher</label><input id="fPublisher"></div>
       <div class="form-group full"><label for="fLink">DOI or URL</label><input id="fLink" type="url" placeholder="https://..."></div>
+      <div class="form-group full"><label for="fCountries">Author countries (ISO codes)</label><input id="fCountries" placeholder="ID, AT, DE"><small>Optional manual correction. Leave empty to detect countries from the DOI.</small></div>
       <div class="form-group"><label for="fYear">Year</label><input id="fYear" type="number" min="1900" max="2100" required></div>
       <div class="form-group"><label for="fQuartile">Quartile</label><select id="fQuartile"><option>Q1</option><option>Q2</option><option>Q3</option><option>Q4</option><option>Non Q</option><option>Sinta 2</option><option>Sinta 3</option><option>Sinta 4</option><option>Sinta 6</option></select></div>
       <div class="form-group"><label for="fType">Type</label><select id="fType"><option>Journal</option><option>Conference</option><option>Book Chapter</option></select></div>
@@ -348,6 +365,7 @@ body.presentation-mode .btn-present{background:linear-gradient(135deg,var(--colo
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.0/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
 let pubs = [
   {id:1,a:"First Author",t:"HUBUNGAN ANTARA PRESTASI KEWIRAUSAHAAN...",j:"Jurnal Nosel",y:2014,q:"Sinta 4",type:"Journal",s:"Published",i:"Non-Scopus",p:"Non-PhD"},
@@ -447,6 +465,10 @@ let charts = {};
 let presentationMode = false;
 let isAdmin = false;
 let editingId = null;
+let collaborationMap = null;
+let collaborationLayer = null;
+let countryGeoJson = null;
+let collaborationByDoi = new Map();
 
 const DATASET_URL = "./data/publications.json";
 const EDITOR_USERNAME = "andrisjku";
@@ -454,6 +476,7 @@ const EDITOR_PASSWORD_HASH = "2fe37ad19d349defcb3a6579f60316e44a55281f1b8d063950
 const EDITOR_DATA_KEY = "publication-dashboard-editor-data-v1";
 const EDITOR_SESSION_KEY = "publication-dashboard-editor-session";
 const SCOPUS_HINDEX_KEY = "publication-dashboard-scopus-hindex-v1";
+const COLLABORATION_CACHE_KEY = "publication-dashboard-collaboration-v1";
 const DEFAULT_SCOPUS_HINDEX = 12;
 const fallbackPubs = pubs.map(d=>({...d}));
 
@@ -562,7 +585,7 @@ function openAdd(){
   editingId=null;
   document.getElementById("editModalTitle").textContent="Add publication";
   document.getElementById("deleteEntryBtn").hidden=true;
-  const defaults={fTitle:"",fJournal:"",fPublisher:"",fLink:"",fYear:new Date().getFullYear(),fQuartile:"Non Q",fType:"Journal",fStatus:"Draft",fIndex:"Non-Scopus",fAuthor:"First Author",fProject:"Non-PhD"};
+  const defaults={fTitle:"",fJournal:"",fPublisher:"",fLink:"",fCountries:"",fYear:new Date().getFullYear(),fQuartile:"Non Q",fType:"Journal",fStatus:"Draft",fIndex:"Non-Scopus",fAuthor:"First Author",fProject:"Non-PhD"};
   Object.entries(defaults).forEach(([id,value])=>document.getElementById(id).value=value);
   document.getElementById("editModalBg").style.display="flex";
 }
@@ -574,7 +597,7 @@ function openEdit(id){
   editingId=id;
   document.getElementById("editModalTitle").textContent="Edit publication";
   document.getElementById("deleteEntryBtn").hidden=false;
-  const values={fTitle:item.t,fJournal:item.j,fPublisher:item.publisher||"",fLink:item.link||"",fYear:item.y,fQuartile:item.q,fType:item.type,fStatus:item.s,fIndex:item.i,fAuthor:item.a,fProject:item.p};
+  const values={fTitle:item.t,fJournal:item.j,fPublisher:item.publisher||"",fLink:item.link||"",fCountries:(item.countries||[]).join(", "),fYear:item.y,fQuartile:item.q,fType:item.type,fStatus:item.s,fIndex:item.i,fAuthor:item.a,fProject:item.p};
   Object.entries(values).forEach(([field,value])=>document.getElementById(field).value=value);
   document.getElementById("editModalBg").style.display="flex";
 }
@@ -585,7 +608,7 @@ function saveEntry(){
   if(!isAdmin)return;
   const entry={
     id:editingId||nextId++,t:document.getElementById("fTitle").value.trim(),j:document.getElementById("fJournal").value.trim(),
-    publisher:document.getElementById("fPublisher").value.trim(),link:document.getElementById("fLink").value.trim(),
+    publisher:document.getElementById("fPublisher").value.trim(),link:document.getElementById("fLink").value.trim(),countries:normalizeCountryCodes(document.getElementById("fCountries").value),
     y:Number(document.getElementById("fYear").value),q:document.getElementById("fQuartile").value,type:document.getElementById("fType").value,
     s:document.getElementById("fStatus").value,i:document.getElementById("fIndex").value,a:document.getElementById("fAuthor").value,p:document.getElementById("fProject").value
   };
@@ -596,6 +619,7 @@ function saveEntry(){
   closeEditModal();
   renderAllFilterOptions();
   applyFilters();
+  loadCollaborationData();
 }
 
 function deleteEntry(){
@@ -624,7 +648,7 @@ function applySavedTheme(){
 
 function exportCsv(){
   const rows = filtered.length ? filtered : pubs;
-  const headers = ['id','title','journal','publisher','link','year','quartile','type','status','index','role','project'];
+  const headers = ['id','title','journal','publisher','link','countries','year','quartile','type','status','index','role','project'];
   const csv = [headers.join(',')].concat(rows.map(row => headers.map(header => {
     const value = {
       id: row.id || '',
@@ -632,6 +656,7 @@ function exportCsv(){
       journal: row.j || '',
       publisher: row.publisher || '',
       link: getPublicationUrl(row) || '',
+      countries: (row.countries || []).join(';'),
       year: row.y || '',
       quartile: row.q || '',
       type: row.type || '',
@@ -689,6 +714,7 @@ function togglePresentationMode(){
 function openDetailPanel(id){
   const item = pubs.find(d => d.id === id);
   if (!item) return;
+  const countryCodes=articleCountryCodes(item);
   const detailBody = document.getElementById('detailBody');
   detailBody.innerHTML = `
     <div class="preview-block">
@@ -710,6 +736,10 @@ function openDetailPanel(id){
     <div class="preview-block">
       <div class="preview-label">Project</div>
       <div class="preview-value">${item.p}</div>
+    </div>
+    <div class="preview-block">
+      <div class="preview-label">Author countries</div>
+      <div class="preview-value">${countryCodes.length?countryCodes.map(escapeHtml).join(", "):"Not available — add a DOI or enter ISO country codes"}</div>
     </div>
     <div class="detail-actions">
       ${item.link ? `<a class="detail-link" href="${formatPublicationUrl(item.link)}" target="_blank" rel="noopener">Open publication</a>` : ''}
@@ -810,6 +840,20 @@ function formatPublicationUrl(value){
   return text;
 }
 
+function normalizeCountryCodes(value){
+  const values=Array.isArray(value)?value:String(value||"").split(/[,;\s]+/);
+  return [...new Set(values.map(code=>String(code).trim().toUpperCase()).filter(code=>/^[A-Z]{2}$/.test(code)))];
+}
+
+function extractDoi(value){
+  const match=String(value||"").match(/10\.\d{4,9}\/[-._;()/:A-Z0-9]+/i);
+  return match?match[0].replace(/[.,;]+$/g,"").toLowerCase():"";
+}
+
+function escapeHtml(value){
+  return String(value||"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[char]));
+}
+
 function mapSheetRows(rows){
   if(rows.length<2)return [];
   const headers=rows[0].map(h=>String(h).trim().toLowerCase());
@@ -825,6 +869,7 @@ function mapSheetRows(rows){
     j:get(row,"Jurnal"),
     publisher:get(row,"Publisher"),
     link:get(row,"Link")||get(row,"DOI")||get(row,"Doi"),
+    countries:normalizeCountryCodes(get(row,"Countries")||get(row,"Country codes")),
     y:parseInt(get(row,"Year"),10)||new Date().getFullYear(),
     q:get(row,"Quartil")||"Non Q",
     type:get(row,"Type")||"Journal",
@@ -858,6 +903,7 @@ async function loadPublicationData(){
         j: d.j || d.journal || "",
         publisher: d.publisher || "",
         link: d.link || d.doi || "",
+        countries: normalizeCountryCodes(d.countries || d.countryCodes || ""),
         y: Number(d.y || d.year || new Date().getFullYear()),
         q: d.q || d.quartile || "Non Q",
         type: d.type || "Journal",
@@ -881,16 +927,125 @@ async function loadPublicationData(){
 
   if (!loaded) {
     console.warn("Using embedded publication data because all configured sources failed.");
-    pubs = fallbackPubs.map(d => ({ ...d, p: normalizeProject(d.p) }));
+    pubs = fallbackPubs.map(d => ({ ...d, countries:normalizeCountryCodes(d.countries||[]), p: normalizeProject(d.p) }));
     nextId = Math.max(...pubs.map(d => d.id), 0) + 1;
   }
 
   try{
     const saved=JSON.parse(localStorage.getItem(EDITOR_DATA_KEY)||"null");
-    if(Array.isArray(saved)&&saved.length)pubs=saved;
+    if(Array.isArray(saved)&&saved.length)pubs=saved.map(item=>({...item,countries:normalizeCountryCodes(item.countries||[])}));
   }catch(err){console.warn("Saved editor data could not be loaded.",err);}
   nextId=Math.max(...pubs.map(item=>Number(item.id)||0),0)+1;
   filtered = [...pubs];
+}
+
+function restoreCollaborationCache(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(COLLABORATION_CACHE_KEY)||"{}");
+    const cutoff=Date.now()-30*24*60*60*1000;
+    Object.entries(saved).forEach(([doi,entry])=>{
+      if(entry?.fetchedAt>cutoff&&Array.isArray(entry.countries))collaborationByDoi.set(doi,entry);
+    });
+  }catch(err){console.warn("Collaboration cache could not be read.",err);}
+}
+
+function persistCollaborationCache(){
+  localStorage.setItem(COLLABORATION_CACHE_KEY,JSON.stringify(Object.fromEntries(collaborationByDoi)));
+}
+
+async function initializeCollaborationMap(){
+  if(!window.L){
+    document.getElementById("collaborationStatus").textContent="Map library unavailable";
+    return;
+  }
+  collaborationMap=L.map("collaborationMap",{minZoom:1,maxZoom:5,zoomSnap:.25,worldCopyJump:true}).setView([18,5],1.25);
+  collaborationMap.attributionControl.setPrefix(false);
+  collaborationMap.attributionControl.addAttribution('Boundaries: <a href="https://github.com/johan/world.geo.json" target="_blank" rel="noopener">world.geo.json</a>');
+  try{
+    const response=await fetch("/data/countries.geo.json");
+    if(!response.ok)throw new Error(`Country map failed: ${response.status}`);
+    countryGeoJson=await response.json();
+    renderCollaborationMap(filtered);
+  }catch(err){
+    console.warn(err);
+    document.getElementById("collaborationStatus").textContent="Country map unavailable";
+  }
+}
+
+function articleCountryCodes(article){
+  const manual=normalizeCountryCodes(article.countries||[]);
+  if(manual.length)return manual;
+  const doi=extractDoi(getPublicationUrl(article));
+  return doi?(collaborationByDoi.get(doi)?.countries||[]).map(country=>country.code):[];
+}
+
+function collaborationColor(code,count,maxCount){
+  if(!count)return {fillColor:"#dce4ef",fillOpacity:.42,color:"#b7c3d4",weight:.7};
+  if(code==="ID")return {fillColor:"#00a68f",fillOpacity:.82,color:"#087f71",weight:1.2};
+  const opacity=.48+.38*(count/Math.max(1,maxCount));
+  return {fillColor:"#2563eb",fillOpacity:opacity,color:"#1645a8",weight:1.1};
+}
+
+function renderCollaborationMap(data=filtered){
+  if(!collaborationMap||!countryGeoJson)return;
+  const aggregate=new Map();
+  data.filter(article=>article.s==="Published").forEach(article=>{
+    [...new Set(articleCountryCodes(article))].forEach(code=>{
+      if(!aggregate.has(code))aggregate.set(code,{count:0,titles:[]});
+      const entry=aggregate.get(code);
+      entry.count+=1;
+      entry.titles.push(article.t);
+    });
+  });
+  const maxCount=Math.max(1,...[...aggregate.values()].map(entry=>entry.count));
+  if(collaborationLayer)collaborationLayer.remove();
+  collaborationLayer=L.geoJSON(countryGeoJson,{
+    style:feature=>{
+      const code=feature.properties.iso2;
+      return collaborationColor(code,aggregate.get(code)?.count||0,maxCount);
+    },
+    onEachFeature:(feature,layer)=>{
+      const code=feature.properties.iso2;
+      const entry=aggregate.get(code);
+      if(!entry)return;
+      const titles=entry.titles.slice(0,6).map(title=>`<li>${escapeHtml(title)}</li>`).join("");
+      const more=entry.titles.length>6?`<li>+${entry.titles.length-6} more</li>`:"";
+      layer.bindPopup(`<div class="country-popup"><h3>${escapeHtml(feature.properties.name)}</h3><p>${entry.count} published article${entry.count===1?"":"s"}</p><ul>${titles}${more}</ul></div>`);
+      layer.on({mouseover:event=>event.target.setStyle({weight:2}),mouseout:()=>collaborationLayer.resetStyle(layer)});
+    }
+  }).addTo(collaborationMap);
+
+  const countryNames=new Map(countryGeoJson.features.map(feature=>[feature.properties.iso2,feature.properties.name]));
+  const rows=[...aggregate.entries()].sort((a,b)=>b[1].count-a[1].count||String(countryNames.get(a[0])).localeCompare(String(countryNames.get(b[0]))));
+  document.getElementById("collaborationCountries").innerHTML=rows.length
+    ?rows.map(([code,entry])=>`<span class="country-chip">${escapeHtml(countryNames.get(code)||code)} · ${entry.count}</span>`).join("")
+    :'<span class="country-chip">No country data yet</span>';
+  document.getElementById("collaborationStatus").textContent=rows.length
+    ?`${rows.length} countries · ${data.filter(article=>article.s==="Published"&&articleCountryCodes(article).length).length} mapped publications`
+    :"Add a DOI or country codes after login";
+}
+
+async function fetchCollaborationDoi(doi){
+  const response=await fetch(`/api/collaboration?doi=${encodeURIComponent(doi)}`,{headers:{Accept:"application/json"}});
+  if(!response.ok)throw new Error(`Collaboration lookup failed: ${response.status}`);
+  const result=await response.json();
+  collaborationByDoi.set(doi,{countries:result.countries||[],source:result.source,fetchedAt:Date.now()});
+}
+
+async function loadCollaborationData(){
+  const dois=[...new Set(pubs.filter(article=>article.s==="Published"&&!normalizeCountryCodes(article.countries||[]).length).map(article=>extractDoi(getPublicationUrl(article))).filter(Boolean))];
+  const missing=dois.filter(doi=>!collaborationByDoi.has(doi));
+  if(missing.length)document.getElementById("collaborationStatus").textContent=`Reading ${missing.length} DOI record${missing.length===1?"":"s"}…`;
+  const queue=[...missing];
+  const workers=Array.from({length:Math.min(4,queue.length)},async()=>{
+    while(queue.length){
+      const doi=queue.shift();
+      try{await fetchCollaborationDoi(doi);}catch(err){console.warn(`Country lookup failed for ${doi}`,err);}
+    }
+  });
+  await Promise.all(workers);
+  if(missing.length)persistCollaborationCache();
+  renderCollaborationMap(filtered);
 }
 
 function statusClass(s){const m={Published:"b-published",Accepted:"b-accepted",Revision:"b-revision","Under Review":"b-review",Submitted:"b-submitted",Draft:"b-draft"};return m[s]||"b-draft";}
@@ -924,6 +1079,7 @@ function applyFilters(){
   renderTable();
   updateCharts(filtered);
   updateMetrics(filtered);
+  renderCollaborationMap(filtered);
 }
 
 function resetFilters(){
@@ -931,7 +1087,7 @@ function resetFilters(){
   document.querySelectorAll(".multi-filter input").forEach(input=>input.checked=false);
   filtered=[...pubs]; page=1;
   updateAllFilterButtons();
-  renderTable(); updateCharts(pubs); updateMetrics(pubs);
+  renderTable(); updateCharts(pubs); updateMetrics(pubs); renderCollaborationMap(pubs);
   ["yearFilterBadge","statusFilterBadge","quartileFilterBadge","typeFilterBadge"].forEach(id=>document.getElementById(id).innerHTML="");
 }
 
@@ -1055,11 +1211,14 @@ function updateCharts(data){
 async function initDashboard(){
   applyDarkModeFromStorage();
   await loadPublicationData();
+  restoreCollaborationCache();
   isAdmin=sessionStorage.getItem(EDITOR_SESSION_KEY)==="active";
   renderAllFilterOptions();
   buildCharts();
   updateMetrics(pubs);
   updateEditorState();
+  await initializeCollaborationMap();
+  loadCollaborationData();
   loadResearchMetrics();
   window.setInterval(loadResearchMetrics,30*60*1000);
 }

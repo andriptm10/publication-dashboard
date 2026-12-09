@@ -1,9 +1,10 @@
-const CACHE_NAME = "publication-dashboard-mobile-v7";
+const CACHE_NAME = "publication-dashboard-mobile-v8";
 const APP_SHELL = [
   "/",
   "/index.html",
   "/refinement.css",
   "/data/publications.json",
+  "/data/countries.geo.json",
   "/manifest.webmanifest",
   "/icons/icon-180.png",
   "/icons/icon-192.png",

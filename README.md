@@ -37,6 +37,12 @@ Configure these Netlify environment variables for live updates:
 
 Publications, year filters, and the year chart are ordered from the newest year to the oldest year.
 
+## Collaboration map
+
+Published articles can be enriched from their DOI through the Netlify function at `/api/collaboration`. It reads author institutions and ISO country codes from OpenAlex, then displays the countries on the dashboard map. Editors can override incomplete DOI metadata by entering two-letter ISO country codes such as `ID, AT, DE` in the publication form.
+
+The bundled country boundaries in `data/countries.geo.json` are derived from [world.geo.json](https://github.com/johan/world.geo.json).
+
 ## macOS application
 
 The native macOS wrapper loads the production dashboard in a dedicated WebKit window and keeps its browser storage inside the app. Build it on Apple Silicon with:
